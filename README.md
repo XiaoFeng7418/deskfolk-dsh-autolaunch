@@ -1,87 +1,72 @@
 # deskfolk-dsh-autolaunch
 
-启动 DeepSeek Harness 时，如果 [Deskfolk](https://github.com/DeriitoMe/Deskfolk) 桌宠没有在运行，就把它拉起来。
+让 [Deskfolk](https://github.com/XiaoFeng7418/Deskfolk) 随 DeepSeek Harness 一起启动。插件在 Windows 上运行，桌宠已经打开时会跳过。它只负责启动，不读取对话，也不转发会话事件。
 
-Deskfolk 官方只提供「随 Codex 启动」和「随 Claude Code 启动」两个入口：这两个功能都不是 Deskfolk 自己实现的，而是各自的接入脚本（`plugins/deskfolk-claude-code/hook.mjs`、`plugins/deskfolk-codex-launcher`）在会话开始时调用 `launchPet`。DeepSeek Harness 没有对应的脚本，所以即使 Deskfolk 设置里勾了「随 DeepSeek Harness 启动」，也没有东西去执行它——这个插件就是补这个空缺的。
+## 我需要安装吗？
 
-它 **不修改 Deskfolk**：不写它的文件、不打它的补丁，只读 `%APPDATA%\liquid-glass-pet\` 下的 `preferences.json` / `launch.json` / `bridge.json`，与官方 Claude Code 集成的做法一致。
+| 你的使用方式 | 选择 |
+| --- | --- |
+| 在用 [Deskfolk 社区版 v1.2.0](https://github.com/XiaoFeng7418/Deskfolk/releases/tag/v1.2.0)，希望桌宠显示工作进度、提问和审批 | 给实际使用的 profile 安装[随包插件](https://github.com/XiaoFeng7418/Deskfolk/blob/stable/plugins/deskfolk-deepseek-harness/README.md)。它已有自启功能，无需再装本插件。 |
+| 已有旧版 `deskfolk-deepseek-harness`，能同步状态但不会启动桌宠 | 保留原来的接入插件，在同一个 profile 加装本插件。 |
+| 只希望打开 Harness 时启动桌宠 | 可以单独安装本插件，无需事件接入插件。 |
 
-> 上游已经把同样的逻辑并进官方插件 `plugins/deskfolk-deepseek-harness`（PR：https://github.com/DeriitoMe/Deskfolk/pull/2 ）。如果你用的是包含该改动的 Deskfolk 版本，装上官方 DSH 插件就自带这个能力，**不需要再装本插件**；本仓库继续作为旧版本的补丁方案维护。
+**已经换用带自启的随包插件？** 请按下方[卸载步骤](#关闭与卸载)移除独立插件，避免两个插件同时尝试启动。安装 Deskfolk 桌面程序本身不会自动给所有 Harness profile 安装随包插件。
 
-## 安装
+## 安装与更新
 
-前置：Deskfolk 已安装并至少启动过一次；Deskfolk 的 DSH 接入插件 `deskfolk-deepseek-harness` 也已装好（它负责把会话事件推给桌宠）。
+在运行 Harness 的 Windows 电脑上先打开一次 Deskfolk，让它记录安装位置。桌面版 Harness 也要先启动一次以初始化 `desktop`，然后完全退出。以下命令在 PowerShell 中运行，安装完成后重启 Harness。
 
-```powershell
-# 1. 克隆到任意位置
-git clone https://github.com/XiaoFeng7418/deskfolk-dsh-autolaunch.git C:\tools\deskfolk-dsh-autolaunch
+### 桌面版
 
-# 2. 用「Harness 自带的 dsh」装进对应的 profile
-& "D:\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd" plugin --profile desktop add file:C:\tools\deskfolk-dsh-autolaunch
-```
-
-不想 clone 也可以直接装 git 地址（pnpm 会拉一份快照，之后更新代码需要重装一次）：
+使用桌面应用自带的 `dsh.cmd`。请把第一行换成实际安装路径。也可通过应用菜单 **Manage dsh Command…** 注册随附的命令。全局 npm 版 `dsh` 无法管理桌面版的 `desktop` profile。
 
 ```powershell
-& "D:\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd" plugin --profile desktop add https://github.com/XiaoFeng7418/deskfolk-dsh-autolaunch.git
+$dsh = 'D:\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
+& $dsh plugin --profile desktop add 'https://github.com/XiaoFeng7418/deskfolk-dsh-autolaunch.git#v0.2.0'
 ```
 
-要点：
+### Web 版
 
-- **必须用 Harness 资源目录里的 `dsh.cmd`**，不能用 npm 全局安装的 `dsh`。后者会拒绝操作桌面版 profile：
-  `error: profile "desktop" is managed exclusively by the Electron application`。
-- `--profile` 换成你自己的 profile 名。桌面版通常是 `desktop`；命令行版可能是别的名字（`dsh` 的 profile 目录在 `~/.dsh/profiles/`）。
-- 装完重启 Harness。插件的启动逻辑在 Host 起来 1.5 秒后执行。
-
-## 它怎么决定要不要拉起
-
-```text
-Host 启动
-  └─ 1.5s 后检查 %APPDATA%\liquid-glass-pet
-       ├─ preferences.startWithDeepSeekHarness === false → 不动
-       ├─ preferences.followAgent === "codex"            → 不动（只跟随 Codex）
-       ├─ launch.json / 默认安装路径里没有 Deskfolk.exe   → 不动
-       ├─ bridge.json 的端口已经有进程在监听             → 已在运行，不动
-       ├─ 30 秒内别的 Host 刚启动过（dsh-launch.lock）   → 不动（多开不重复拉起）
-       └─ explorer.exe "…\Deskfolk.exe"                  → 拉起，父进程是桌面
-```
-
-通过 `explorer.exe` 启动有两个好处：桌宠的父进程是桌面而不是 Harness，Harness 退出不会把它带走；多开 Harness 也不会拉起一堆桌宠。
-
-任何失败都只写一条 debug 日志，不影响 Harness 启动。
-
-## 关掉它
-
-临时关闭（不用卸载）：编辑 `%APPDATA%\liquid-glass-pet\preferences.json`
-
-```json
-"startWithDeepSeekHarness": false
-```
-
-或者把 Deskfolk 的跟随对象设为「仅 Codex」。注意 Deskfolk 自己保存设置时会重写这个文件，可能把这个键丢掉，那就回到默认开启。
-
-彻底卸载：
+在提供 Web 服务的电脑上使用启动该服务的 `dsh`。请把 `web` 换成实际的 profile 名。只在本地浏览器打开远程 Harness 页面，无法启动本机桌宠。
 
 ```powershell
-& "D:\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd" plugin --profile desktop remove deskfolk-dsh-autolaunch
+dsh plugin --profile web add 'https://github.com/XiaoFeng7418/deskfolk-dsh-autolaunch.git#v0.2.0'
 ```
 
-然后重启 Harness。
+### 其他安装方式
 
-## 自测
+- 从 [Releases](https://github.com/XiaoFeng7418/deskfolk-dsh-autolaunch/releases/latest) 下载 `.tgz` 后，在下载目录运行 `& $dsh plugin --profile desktop add "file:$PWD\deskfolk-dsh-autolaunch-0.2.0.tgz"`。保留压缩包以便后续重装。
+- 也可以克隆仓库，在仓库根目录运行 `& $dsh plugin --profile desktop add "file:$PWD"`。保留该目录，更新时先执行 `git pull --ff-only`，再运行安装命令。
+- 原来的无版本号 Git 地址仍可使用。Git 安装使用快照，升级时对同一 profile 重新执行带新标签的安装命令。插件没有构建步骤。
 
-不启动真实桌宠、不碰真实 profile：
+## 关闭与卸载
+
+临时关闭时，在 Deskfolk 设置里取消「随 DeepSeek Harness 启动」。只跟随 Codex 或 Claude Code 时，插件也会跳过自启。
+
+完全退出 Harness，再按安装方式选择一条命令。桌面版的 `$dsh` 沿用上文的路径。卸载只移除独立启动插件，保留 `deskfolk-deepseek-harness`。完成后重启 Harness。
 
 ```powershell
-node --test test.mjs
+# 桌面版
+& $dsh plugin --profile desktop remove deskfolk-dsh-autolaunch
+
+# Web 版
+dsh plugin --profile web remove deskfolk-dsh-autolaunch
 ```
 
-## 兼容性
+## 找不到桌宠时
 
-- Node.js >= 22（Harness 内置的运行时满足）
-- 只读文件，不写 Deskfolk 的任何数据
-- 找不到 Deskfolk 时静默退出，不会报错窗口
+插件在 Harness 加载约 1.5 秒后检查一次。请先在同一个 Windows 账户下打开 Deskfolk，再重启 Harness。如果桌宠移动过，可以为 Harness 进程设置 `DESKFOLK_EXE`，值为 `Deskfolk.exe` 的完整路径。
 
-## License
+1. 读取 `%APPDATA%\liquid-glass-pet\preferences.json`。使用自定义数据目录时，给 Harness 设置相同的 `PET_USER_DATA`。关闭 `startWithDeepSeekHarness` 或仅跟随其他助手时跳过。
+2. 依次检查 `launch.json` 记录的路径、`DESKFOLK_EXE`、`%LOCALAPPDATA%\Programs` 下的 `Deskfolk` 和 `Liquid Glass Pet` 目录，以及 `%ProgramFiles%\Deskfolk`。只启动名为 `Deskfolk.exe` 的程序。
+3. 在 `127.0.0.1` 探测 `bridge.json` 记录的端口。端口已有监听，或距上次启动不到 30 秒时跳过。通过资源管理器启动，退出 Harness 后桌宠可继续运行。
 
-MIT
+插件不修改以上 JSON 文件。它在数据目录内写入 `dsh-launch.lock` 冷却时间戳，并用临时目录 `dsh-launch.lock.guard` 避免多个独立插件实例同时启动。
+
+## 兼容性与自测
+
+插件需要 Node.js 22 或更高版本。桌面版使用随附运行时，npm 版还需满足所用 `dsh` CLI 的 Node.js 版本要求。已用 Harness `0.2.1-rc.2`、`0.3.0-rc.4`、`0.3.0-rc.5`、`0.4.0-alpha.1` 对应的 Cordis 运行时验证加载、取消启动和重新加载。旧版事件插件的 Harness 兼容范围由该插件自行声明。
+
+在仓库根目录执行 `node --test test.mjs`。测试使用临时目录和模拟启动器，不启动真实桌宠，不改动 Harness 配置。
+
+[MIT 许可](LICENSE)
