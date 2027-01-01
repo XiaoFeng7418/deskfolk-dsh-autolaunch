@@ -6,7 +6,7 @@
 
 | 你的使用方式 | 选择 |
 | --- | --- |
-| 在用 [Deskfolk 社区版 v1.2.0](https://github.com/XiaoFeng7418/Deskfolk/releases/tag/v1.2.0)，希望桌宠显示工作进度、提问和审批 | 给实际使用的 profile 安装[随包插件](https://github.com/XiaoFeng7418/Deskfolk/blob/stable/plugins/deskfolk-deepseek-harness/README.md)。它已有自启功能，无需再装本插件。 |
+| 在用 [Deskfolk 最新社区版](https://github.com/XiaoFeng7418/Deskfolk/releases/latest)，希望桌宠显示工作进度、提问和审批 | 给实际使用的 profile 安装[随包插件](https://github.com/XiaoFeng7418/Deskfolk/blob/stable/plugins/deskfolk-deepseek-harness/README.md)。它已有自启功能，无需再装本插件。 |
 | 已有旧版 `deskfolk-deepseek-harness`，能同步状态但不会启动桌宠 | 保留原来的接入插件，在同一个 profile 加装本插件。 |
 | 只希望打开 Harness 时启动桌宠 | 可以单独安装本插件，无需事件接入插件。 |
 
@@ -59,13 +59,13 @@ dsh plugin --profile web remove deskfolk-dsh-autolaunch
 
 1. 读取 `%APPDATA%\liquid-glass-pet\preferences.json`。使用自定义数据目录时，给 Harness 设置相同的 `PET_USER_DATA`。关闭 `startWithDeepSeekHarness` 或仅跟随其他助手时跳过。
 2. 依次检查 `launch.json` 记录的路径、`DESKFOLK_EXE`、`%LOCALAPPDATA%\Programs` 下的 `Deskfolk` 和 `Liquid Glass Pet` 目录，以及 `%ProgramFiles%\Deskfolk`。只启动名为 `Deskfolk.exe` 的程序。
-3. 在 `127.0.0.1` 探测 `bridge.json` 记录的端口。端口已有监听，或距上次启动不到 30 秒时跳过。通过资源管理器启动，退出 Harness 后桌宠可继续运行。
+3. 在 `127.0.0.1` 探测 `bridge.json` 记录的端口。端口已有监听，或距上次启动不到 30 秒时跳过。通过资源管理器启动，退出 Harness 后桌宠可继续运行。日志中的 `launched` 表示资源管理器已启动，桌宠是否就绪仍由本机桥接端口判断。
 
 插件不修改以上 JSON 文件。它在数据目录内写入 `dsh-launch.lock` 冷却时间戳，并用临时目录 `dsh-launch.lock.guard` 避免多个独立插件实例同时启动。
 
 ## 兼容性与自测
 
-插件需要 Node.js 22 或更高版本。桌面版使用随附运行时，npm 版还需满足所用 `dsh` CLI 的 Node.js 版本要求。已用 Harness `0.2.1-rc.2`、`0.3.0-rc.4`、`0.3.0-rc.5`、`0.4.0-alpha.1` 对应的 Cordis 运行时验证加载、取消启动和重新加载。旧版事件插件的 Harness 兼容范围由该插件自行声明。
+插件需要 Node.js 22 或更高版本。桌面版使用随附运行时，npm 版还需满足所用 `dsh` CLI 的 Node.js 版本要求。已用 Harness `0.2.1-rc.2`、`0.3.0-rc.4`、`0.3.0-rc.5`、`0.4.0-alpha.1`、`0.4.1-alpha.1`、`0.4.1-alpha.2` 对应的官方 Cordis 运行时验证加载、取消启动和重新加载。其中 `0.4.1-alpha.1` 对应 Cordis `4.3.1-alpha.1`，`0.4.1-alpha.2` 对应 Cordis `4.3.1-alpha.3`，均已验证关闭自启和卸载前取消定时检查。旧版事件插件的 Harness 兼容范围由该插件自行声明。
 
 在仓库根目录执行 `node --test test.mjs`。测试使用临时目录和模拟启动器，不启动真实桌宠，不改动 Harness 配置。
 
